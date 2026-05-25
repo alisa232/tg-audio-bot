@@ -69,5 +69,4 @@ async def analyze_text(text: str) -> dict:
         print("Ошибка: Модель прислала невалидный JSON")
         return {"category": "Ошибка", "emotion": "Ошибка", "summary": "Не удалось распарсить ответ", "key_points": []}
     
-    # Превращаем текстовый JSON от нейронки в обычный словарь Python
-    return json.loads(completion.choices[0].message.content)
+    

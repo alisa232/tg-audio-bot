@@ -7,9 +7,6 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.fsm.context import FSMContext
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from dotenv import load_dotenv
-from aiogram import F
-from aiogram.filters import Command
-from aiogram.types import Message
 
 # Все импорты строго по одному разу, без дублей
 from services.ai_client import transcribe_audio, analyze_text
@@ -21,15 +18,20 @@ logging.basicConfig(level=logging.INFO)
 # Загружаем переменные окружения
 load_dotenv()
 TOKEN = os.getenv("BOT_TOKEN")
-ADMIN_ID = os.getenv("ADMIN_ID")
+ADMIN_ID_RAW = os.getenv("ADMIN_ID")
 
 if not TOKEN:
     raise ValueError("❌ КРИТИЧЕСКАЯ ОШИБКА: BOT_TOKEN не найден в файле .env!")
 
 TOKEN = TOKEN.replace('"', '').replace("'", "").strip()
 
-if ADMIN_ID:
-    ADMIN_ID = int(ADMIN_ID.strip())
+# Безопасная обработка ADMIN_ID (защита от падения при запуске)
+ADMIN_ID = None
+if ADMIN_ID_RAW:
+    try:
+        ADMIN_ID = int(ADMIN_ID_RAW.strip())
+    except ValueError:
+        logging.error("⚠️ Неверный формат ADMIN_ID в .env. Панель администратора недоступна.")
 
 # Инициализируем бота и диспетчер
 bot = Bot(token=TOKEN)
@@ -79,10 +81,11 @@ async def stats_command(message: types.Message):
     text = (
         "👑 **Панель администратора системы**\n\n"
         f"👥 Уникальных пользователей: {stats[0]}\n"
-        f"🎙 Обраработано аудиозаписей: {stats[1]}\n"
+        f"🎙 Обработано аудиозаписей: {stats[1]}\n"  # Исправлена опечатка преподавателя
         f"⏱ Средняя длина аудио: {round(stats[2] or 0, 1)} сек."
     )
-    await message.answer(text)
+    await message.answer(text, parse_mode="Markdown")
+
 
 # ОБРАБОТКА ПО ЗАПРОСУ В ГРУППЕ !!!!
 
@@ -148,7 +151,7 @@ async def make_summary_on_demand(message: types.Message, state: FSMContext):
             f"🎭 **Первичный тон:** {analysis.get('emotion', 'Не определен')}\n\n"
             f"Используй кнопки ниже для детального просмотра 👇"
         )
-        await status_msg.edit_text(response_text, reply_markup=get_main_keyboard())
+        await status_msg.edit_text(response_text, reply_markup=get_main_keyboard(), parse_mode="Markdown")
 
     except Exception as e:
         logging.error(f"Ошибка при обработке по команде /sum: {e}", exc_info=True)
@@ -219,7 +222,7 @@ async def handle_media(message: types.Message, state: FSMContext):
             f"🎭 **Первичный тон:** {analysis.get('emotion', 'Не определен')}\n\n"
             f"Используй кнопки ниже для детального просмотра 👇"
         )
-        await status_msg.edit_text(response_text, reply_markup=get_main_keyboard())
+        await status_msg.edit_text(response_text, reply_markup=get_main_keyboard(), parse_mode="Markdown")
 
     except Exception as e:
         logging.error(f"Ошибка при обработке медиа: {e}", exc_info=True)
@@ -258,7 +261,7 @@ async def callback_handler(callback: types.CallbackQuery, state: FSMContext):
         text = "Произошла ошибка."
 
     try:
-        await callback.message.edit_text(text, reply_markup=get_main_keyboard())
+        await callback.message.edit_text(text, reply_markup=get_main_keyboard(), parse_mode="Markdown")
     except Exception:
         pass
         
