@@ -2,6 +2,7 @@ import os
 import json
 from groq import AsyncGroq
 from dotenv import load_dotenv
+import logging
 
 # Находим путь к папке, где лежит этот файл, и поднимаемся на уровень выше
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -53,20 +54,41 @@ async def analyze_text(text: str) -> dict:
         "}"
     )
 
-    completion = await groq_client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
-        response_format={"type": "json_object"},  # Требуем от модели строгий JSON
-        messages=[
-            {"role": "system", "content": prompt},
-            {"role": "user", "content": f"Текст сообщения: {text}"}
-        ],
-        temperature=0.3
-    )
+    try:
+        completion = await groq_client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            response_format={"type": "json_object"},  # Требуем от модели строгий JSON
+            messages=[
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": text}
+            ],
+            temperature=0.3
+        )
+        
+        raw_content = completion.choices[0].message.content
+
+    except Exception as network_error:
+        # Логируем конкретную сетевую ошибку API
+        logging.error(f"❌ Ошибка вызова Groq API: {network_error}", exc_info=True)
+        # Возвращаем заглушку, чтобы бот не упал, а выдал хоть что-то адекватное
+        return {
+            "corrected_text": text,
+            "category": "Ошибка API",
+            "emotion": "Не определен",
+            "summary": "Не удалось связаться с нейросетью для анализа текста.",
+            "key_points": ["Проверьте подключение к сети", "Проверьте баланс/лимиты ключа Groq"]
+        }
 
     try:
-        return json.loads(completion.choices[0].message.content)
-    except json.JSONDecodeError:
-        print("Ошибка: Модель прислала невалидный JSON")
-        return {"category": "Ошибка", "emotion": "Ошибка", "summary": "Не удалось распарсить ответ", "key_points": []}
-    
+        return json.loads(raw_content)
+        
+    except json.JSONDecodeError as json_error:
+        logging.warning(f"⚠️ Groq вернул некорректный JSON: {json_error}. Текст ответа: {raw_content}")
+        return {
+            "corrected_text": text,
+            "category": "Ошибка парсинга",
+            "emotion": "Не определен",
+            "summary": "Нейросеть прислала ответ в неверном формате.",
+            "key_points": ["Повторите попытку позже"]
+        }
     

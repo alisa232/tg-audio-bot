@@ -77,7 +77,7 @@ async def stats_command(message: types.Message):
     if not ADMIN_ID or message.from_user.id != ADMIN_ID:
         return
         
-    stats = get_bot_stats()
+    stats = await get_bot_stats()
     text = (
         "👑 **Панель администратора системы**\n\n"
         f"👥 Уникальных пользователей: {stats[0]}\n"
@@ -117,6 +117,10 @@ async def make_summary_on_demand(message: types.Message, state: FSMContext):
     local_filename = f"group_media_{file_id[:10]}.{ext}"
 
     try:
+        if duration is None:
+            logging.warning(f"⚠️ Не удалось определить длительность файла {file_id}. Пропускаем проверку.")
+            duration = 0
+
         if duration > 180:
             await status_msg.edit_text("❌ Слишком длинно. Система принимает записи до 3 минут.")
             return
@@ -135,7 +139,7 @@ async def make_summary_on_demand(message: types.Message, state: FSMContext):
         await status_msg.edit_text("🧠 Анализирую суть...")
         analysis = await analyze_text(text_result)
 
-        log_request(
+        await log_request(
             user_id=message.from_user.id,
             duration=duration,
             category=analysis.get('category', 'Не определена'),
@@ -188,6 +192,10 @@ async def handle_media(message: types.Message, state: FSMContext):
     local_filename = f"media_{file_id[:10]}.{ext}"
     
     try:
+        if duration is None:
+            logging.warning(f"⚠️ Не удалось определить длительность файла {file_id}. Пропускаем проверку.")
+            duration = 0
+            
         if duration > 180:
             await status_msg.edit_text("❌ Слишком длинно. Система принимает записи до 3 минут.")
             return
@@ -206,7 +214,7 @@ async def handle_media(message: types.Message, state: FSMContext):
         analysis = await analyze_text(text_result)
 
         # Запись статистики в БД 
-        log_request(
+        await log_request(
             user_id=message.from_user.id,
             duration=duration,
             category=analysis.get('category', 'Не определена'),
@@ -238,11 +246,13 @@ async def handle_media(message: types.Message, state: FSMContext):
 
 @dp.callback_query(F.data.startswith("show_"))
 async def callback_handler(callback: types.CallbackQuery, state: FSMContext):
+    await callback.answer()
+    
     user_data = await state.get_data()
     analysis = user_data.get("analysis_data")
     
     if not analysis:
-        await callback.answer("❌ Данные устарели. Отправь новое голосовое.")
+        await callback.message.edit_text("❌ Данные устарели. Отправь новое голосовое.")
         return
 
     action = callback.data.split("_")[1]
@@ -262,14 +272,15 @@ async def callback_handler(callback: types.CallbackQuery, state: FSMContext):
 
     try:
         await callback.message.edit_text(text, reply_markup=get_main_keyboard(), parse_mode="Markdown")
-    except Exception:
-        pass
-        
-    await callback.answer()
-
+    except Exception as e:
+        logging.warning(f"Ошибка Markdown: {e}. Отправляем чистый текст.")
+        try:
+            await callback.message.edit_text(text, reply_markup=get_main_keyboard(), parse_mode=None)
+        except Exception as critical_e:
+            logging.error(f"Критическая ошибка обновления сообщения: {critical_e}")
 
 async def main():
-    init_db()
+    await init_db()
     print("🚀 Бот успешно запущен! Все системы активны.")
     await dp.start_polling(bot)
 
